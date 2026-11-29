@@ -15,33 +15,25 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Unzip project source
+      - name: Prepare project source
         run: |
-          if [ -d app/src ]; then
-            echo "Using source tree from repo root"
-          elif [ -d yesMyes-main/app/src ]; then
-            echo "Found nested yesMyes-main/ folder, flattening it"
+          set -e
+          if [ -f yesMyes-main.zip ]; then
+            echo "Extracting baseline from yesMyes-main.zip"
+            unzip -o yesMyes-main.zip -d /tmp/base
+            cp -a /tmp/base/yesMyes-main/. .
+          fi
+
+          if [ -d yesMyes-main ]; then
+            echo "Overlaying yesMyes-main/ updates"
             cp -a yesMyes-main/. .
-            rm -rf yesMyes-main
-          elif [ -f yesMyes-main.zip ]; then
-            echo "Found yesMyes-main.zip, extracting and flattening it"
-            unzip -o yesMyes-main.zip -d .
-            cp -a yesMyes-main/. .
-            rm -rf yesMyes-main
-          elif [ -f source.zip ]; then
-            unzip -o source.zip -d .
-          else
+          fi
+
+          if [ ! -d app/src ]; then
             echo "No app source found"
             exit 1
           fi
-          # If icons are missing (text-only push), pull them from the zip if present
-          if [ ! -f app/src/main/res/mipmap-hdpi/ic_launcher.png ] && [ -f yesMyes-main.zip ]; then
-            echo "Restoring mipmap icons from yesMyes-main.zip"
-            unzip -o yesMyes-main.zip "yesMyes-main/app/src/main/res/mipmap-*" -d /tmp/iconfix
-            mkdir -p app/src/main/res
-            cp -a /tmp/iconfix/yesMyes-main/app/src/main/res/mipmap-* app/src/main/res/ || true
-          fi
-          # Last resort: generate tiny solid icons so the build still succeeds
+
           if [ ! -f app/src/main/res/mipmap-hdpi/ic_launcher.png ]; then
             echo "Generating placeholder icons"
             python3 - <<'PY'
@@ -55,26 +47,20 @@ jobs:
                   for x in range(size):
                       cx, cy = size/2, size/2
                       d = ((x-cx)**2 + (y-cy)**2) ** 0.5
-                      if d < size*0.4:
-                          raw += bytes([r, g, b, 255])
-                      else:
-                          raw += bytes([30, 30, 40, 255])
+                      raw += bytes([r, g, b, 255] if d < size*0.4 else [30, 30, 40, 255])
               ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
               data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
               path.parent.mkdir(parents=True, exist_ok=True)
               path.write_bytes(data)
           root = pathlib.Path("app/src/main/res")
-          for folder, size in {
-              "mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192
-          }.items():
-              write_png(root / folder / "ic_launcher.png", size)
-              write_png(root / folder / "ic_launcher_round.png", size)
-          print("placeholder icons ok")
+          for folder, size in {"mipmap-mdpi":48,"mipmap-hdpi":72,"mipmap-xhdpi":96,"mipmap-xxhdpi":144,"mipmap-xxxhdpi":192}.items():
+              write_png(root/folder/"ic_launcher.png", size)
+              write_png(root/folder/"ic_launcher_round.png", size)
+          print("ok")
           PY
           fi
-          ls -la app/src/main/java/com/onion/yesmyes/ || true
-          ls app/src/main/res/mipmap-hdpi/ || true
+          echo "=== Source files ==="
+          find app/src/main/java -type f | sort
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
