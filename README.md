@@ -1,55 +1,79 @@
-# SMS to Telegram Forwarder
+# yesMyes — SMS / WhatsApp forwarder (Telegram + ntfy)
 
-Forwards incoming SMS from an Android phone straight to a Telegram chat,
-so you can read your texts from any device you're signed into — no SMS
-charges, since forwarding happens over the internet via a Telegram bot.
-
-Supports managing multiple phones from a single Telegram chat, with
-per-device on/off control sent right from Telegram itself.
+Forwards incoming SMS (and optionally WhatsApp notification previews) from
+an Android phone to **Telegram** and/or **ntfy.sh**, so you can read your
+texts from any device. Supports multiple phones controlled from one place.
 
 ## Features
 
-- 📩 Forwards every incoming SMS (sender + full message) to a Telegram chat,
-  with the sending device's name at the top of each message
-- 🔗 Works across devices — read forwarded texts on your phone, desktop, or the Telegram web app
+- 📩 Forwards every incoming SMS (sender + full message) with the device name
+- 💬 Optional WhatsApp notification forwarding (notification access required)
 - 🔄 Rejoins multi-part long SMS into a single message
-- 🎛 Toggle forwarding on/off from inside the app, **or** remotely from Telegram:
+- 🎛 Remote control from Telegram **or** ntfy:
   - `/start` / `/stop` — on/off for a single-device setup
   - `/start <device name>` / `/stop <device name>` — control one specific phone
-  - `/start all` / `/stop all` — control every phone on the bot at once
-- 📱 Multi-device support — run it on several phones, each with its own
-  device name (falls back to the phone's model name if left blank), all
-  reporting to the same bot
-- 👀 Each device announces itself in the chat whenever the app is opened or
-  saved (`📱 <device> is online — Forwarding: ON/OFF`), so the chat builds up
-  a visible log of which phones are set up
-- 🧱 Auto-builds a debug APK via GitHub Actions — no local Android Studio
-  setup required; builds are published automatically under **Releases**
-- 🔒 Your bot token and chat ID are stored only on-device (`SharedPreferences`)
-  — never hardcoded or committed, unless you've explicitly set up the
-  long-press shortcut yourself
+  - `/start all` / `/stop all` — control every phone at once
+  - **`/view`** — every online device replies with its status  
+    (`📱 <name> is online — Forwarding: ON/OFF — listening for incoming messages`)
+- 📱 Multi-device support — each phone has its own device name (falls back to
+  the phone model if blank); all report to the same bot / ntfy topic
+- 👀 Devices announce themselves when the app is opened, saved, or reboots
+- 🧱 Auto-builds a debug APK via GitHub Actions — published under **Releases**
+- 🔒 Bot token, chat ID, and ntfy topic are stored only on-device
 
 ## How it works
 
-1. Android broadcasts an `SMS_RECEIVED` signal the instant a text arrives
-2. A manifest-registered receiver in the app catches that signal
-3. Before forwarding, it checks Telegram for any new `/start` or `/stop`
-   command (optionally targeted at this device's name) and updates its
-   on/off state accordingly
-4. If enabled, it sends the message via Telegram's Bot API
-   (`api.telegram.org/bot<token>/sendMessage`) — no SMS used
+1. Android broadcasts `SMS_RECEIVED` when a text arrives
+2. The app’s receiver catches it
+3. Before forwarding, it polls Telegram and/or the ntfy topic for new
+   `/start`, `/stop`, or `/view` commands and updates the master switch
+4. If enabled, it forwards via Telegram Bot API and/or posts to ntfy.sh
 
-Commands are only checked right before a forward attempt, since nothing
-runs continuously in the background. This keeps the app lightweight, with
-no persistent notification and minimal battery impact — but it also means
-a `/stop` takes effect starting with the next incoming text, not instantly.
+Commands are only checked right before a forward attempt (or when you open
+the settings screen). Nothing runs continuously in the background — light
+on battery, but a `/stop` or `/view` takes effect on the next SMS (or next
+settings open / reboot announce).
+
+### `/view` (list connected devices)
+
+Publish the text **`/view`** to your ntfy topic (or send `/view` to the
+Telegram bot). Every device that has that topic/bot configured and is able
+to reach the network will reply with its own status line. Collect those
+replies to see which phones are online and whether forwarding is ON.
+
+You can also target one phone: `/view MyPhone`.
 
 ## Setup
 
-### 1. Create a Telegram bot
-- Message [@BotFather](https://t.me/BotFather) → `/newbot` → follow the
-  prompts → copy the bot token it gives you
-- Send your new bot any message (required before it can message you back)
-- Message [@userinfobot](https://t.me/userinfobot) to get your numeric chat ID
-- Optional: register the command menu by sending BotFather `/setcommands`,
-  then selecting your bot and sending:
+### ntfy (recommended simple path)
+
+1. Pick a private topic name (long random string), e.g. `yesmyes-abc123xyz`
+2. In the app (secret settings — tap **Help** 6 times quickly on the fake
+   SIM Toolkit menu): enable **ntfy.sh**, paste the topic, set a device name,
+   turn **Forwarding enabled** on, Save
+3. Subscribe to the same topic on https://ntfy.sh or the ntfy app
+4. Publish `/view` to the topic to list all devices that respond
+
+### Telegram (optional)
+
+1. Message [@BotFather](https://t.me/BotFather) → `/newbot` → copy the token
+2. Send any message to your new bot
+3. Get your chat ID from [@userinfobot](https://t.me/userinfobot)
+4. In app settings: enable Telegram, paste token + chat ID, Save
+
+### Build / install
+
+- Push to `main` (or run the **Build APK** workflow) → a debug APK is
+  published under the repo’s **Releases**
+- Install the APK, grant SMS (and optionally notification) permissions
+- Unlock settings by tapping **Help** six times within ~2.5 seconds
+
+## Commands summary
+
+| Command | Effect |
+|---------|--------|
+| `/start` or `/start all` | Enable forwarding on matching devices |
+| `/stop` or `/stop all` | Disable forwarding on matching devices |
+| `/start <name>` / `/stop <name>` | Only that device name |
+| `/view` or `/view all` | Each matching device posts its status |
+| `/view <name>` | Only that device posts its status |
