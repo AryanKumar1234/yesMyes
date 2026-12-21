@@ -46,8 +46,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        supportActionBar?.hide()
-        showSimToolkitMenu()
+        try {
+            supportActionBar?.hide()
+            showSimToolkitMenu()
+        } catch (e: Exception) {
+            val tv = TextView(this).apply {
+                text = "Startup error:\n${e.javaClass.simpleName}: ${e.message}"
+                setTextColor(0xFFFF6666.toInt())
+                textSize = 14f
+                setPadding(32, 64, 32, 32)
+            }
+            setContentView(tv)
+        }
     }
 
     private fun getSimInfoLines(): List<String> {
@@ -72,7 +82,7 @@ class MainActivity : AppCompatActivity() {
                 lines.add("Slot $slot · $carrier · $number")
             }
         } catch (e: Exception) {
-            lines.add("Permission denied for SIM info")
+            lines.add("Could not read SIM info")
         }
         return lines
     }
@@ -211,26 +221,17 @@ class MainActivity : AppCompatActivity() {
         waStatus = TextView(this).apply { textSize = 13f }
 
         val invulnNote = TextView(this).apply {
-            text = "On Samsung / some MI phones the SMS receiver is killed aggressively. Use one option below to grant permissions + battery exemptions.\n\n• Shizuku: install and start Shizuku, then tap the button.\n• Wireless ADB: enable Wireless debugging, pair with the 6-digit code, then use the button."
+            text = "On Samsung / MI phones the SMS receiver can be killed.\n" +
+                "1) Developer options → Wireless debugging ON\n" +
+                "2) Pair with pairing code (note code + port)\n" +
+                "3) Enter them and tap Become invulnerable"
             textSize = 13f
             setPadding(0, 0, 0, pad / 4)
         }
         val invulnStatus = TextView(this).apply {
             textSize = 12f
             setTextColor(0xFFCCCCCC.toInt())
-        }
-        val shizukuBtn = Button(this).apply {
-            text = "Become invulnerable (Shizuku)"
-            setOnClickListener {
-                invulnStatus.text = "Working via Shizuku…"
-                Thread {
-                    val result = ShizukuHelper.applyBypass(this@MainActivity)
-                    runOnUiThread {
-                        invulnStatus.text = result
-                        Toast.makeText(this@MainActivity, "Shizuku path finished", Toast.LENGTH_SHORT).show()
-                    }
-                }.start()
-            }
+            setPadding(0, 0, 0, pad / 4)
         }
         val pairingCodeField = EditText(this).apply {
             hint = "Wireless pairing code (6 digits)"
@@ -245,24 +246,30 @@ class MainActivity : AppCompatActivity() {
         val wirelessBtn = Button(this).apply {
             text = "Become invulnerable (Wireless ADB)"
             setOnClickListener {
-                val code = pairingCodeField.text.toString().trim()
-                val portStr = adbPortField.text.toString().trim()
-                prefs.edit()
-                    .putString("adb_pairing_code", code)
-                    .putString("adb_pairing_port", portStr)
-                    .apply()
-                invulnStatus.text = "Opening Wireless debugging settings…"
                 try {
-                    startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-                } catch (_: Exception) {
-                    Toast.makeText(this@MainActivity, "Open Developer options manually", Toast.LENGTH_LONG).show()
-                }
-                Thread {
-                    val result = WirelessAdbHelper.applyBypass(this@MainActivity, code, portStr)
-                    runOnUiThread {
-                        invulnStatus.text = result
+                    val code = pairingCodeField.text.toString().trim()
+                    val portStr = adbPortField.text.toString().trim()
+                    prefs.edit()
+                        .putString("adb_pairing_code", code)
+                        .putString("adb_pairing_port", portStr)
+                        .apply()
+                    invulnStatus.text = "Working…"
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                    } catch (_: Exception) {
+                        Toast.makeText(this@MainActivity, "Open Developer options → Wireless debugging", Toast.LENGTH_LONG).show()
                     }
-                }.start()
+                    Thread {
+                        try {
+                            val result = WirelessAdbHelper.applyBypass(this@MainActivity, code, portStr)
+                            runOnUiThread { invulnStatus.text = result }
+                        } catch (e: Exception) {
+                            runOnUiThread { invulnStatus.text = "Error: ${e.message}" }
+                        }
+                    }.start()
+                } catch (e: Exception) {
+                    invulnStatus.text = "Error: ${e.message}"
+                }
             }
         }
 
@@ -353,7 +360,7 @@ class MainActivity : AppCompatActivity() {
             sectionLabel("SMS"), useSmsBox, smsTargetField,
             sectionLabel("Telegram"), useTelegramBox, telegramWarning, tokenField, chatIdField,
             sectionLabel("WhatsApp"), useWhatsAppBox, waNote, waGrant, waStatus!!,
-            sectionLabel("Make invulnerable (Samsung / MI)"), invulnNote, shizukuBtn,
+            sectionLabel("Make invulnerable (Samsung / MI)"), invulnNote,
             pairingCodeField, adbPortField, wirelessBtn, invulnStatus,
             toggle, save, test, hide, status
         ).forEach {
