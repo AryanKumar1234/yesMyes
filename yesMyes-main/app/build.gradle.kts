@@ -11,8 +11,8 @@ android {
         applicationId = "com.onion.yesmyes"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.6.0-invulnerable"
+        versionCode = 11
+        versionName = "1.6.1-invulnerable"
     }
 
     compileOptions {
@@ -26,6 +26,4 @@ android {
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.core:core-ktx:1.13.1")
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
 }
